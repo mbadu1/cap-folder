@@ -1,68 +1,77 @@
 # Sampling for the new detector
 
-We are **not** drawing from the old 700k scored release. We draw from the **full eligible scrape** (~9.68M posts: ~669k Medium, ~9.01M Substack), then buy new-detector scores on a nested sample.
+## The short version
 
-Default budget: **100k** (50k per platform). Expand to **200k** only if the pilot says the primary comparisons need it.
+The new detector is expensive, so we can't run it on everything we scraped. We can probably afford about **100k posts**, and **200k** is the most we'd ever spend. This note explains how we pick those posts and what we can expect to learn from them.
 
-Old detector labels play **no** part in who gets selected.
+Two ground rules:
 
-This note follows the *Sampling plan for new-detector scoring* (Dec 3, 2026), written in short form for the rest of the team.
+- We are **not** drawing from the old 700k scored release. We redraw from the **full eligible scrape** (about 9.68M posts: roughly 669k Medium and 9.01M Substack).
+- The old detector labels play **no** part in who gets picked. We don't know who is Human, GPT or Claude until after scoring, so we can't sort on it beforehand. Doing so would also bake the old detector's mistakes into the new sample.
 
----
+Our default is 100k, split evenly at 50k per platform. We move toward 200k only if a small pilot shows that 100k isn't enough for the comparisons we care about.
 
-## Frame
-
-Eligible = one row per `(platform, post_id)`, language `en`, nonempty saved text, published **Jan 1, 2020 – Sep 17, 2026**. Same eligibility idea as the October annual draw, applied **before** any detector.
-
-We do **not** use the Nov 15 scored 700k as the frame (that release swapped in posts that already had old scores, so it is not a clean population draw).
+This note follows the *Sampling plan for new-detector scoring* (Dec 3, 2026), written in a shorter form for the rest of the team.
 
 ---
 
-## Strata and quotas (100k)
+## Where the sample comes from (the frame)
 
-Stratum = **platform × publication month**. Within a period, each month’s quota is proportional to that month’s eligible count (largest-remainder rounding).
+A post is eligible if it is one row per `(platform, post_id)`, written in English, has non-empty saved text, and was published between **Jan 1, 2020 and Sep 17, 2026**. This is the same eligibility idea we used in the October annual draw, but applied **before** any detector sees the posts.
 
-Per platform (50k):
+We don't use the Nov 15 scored 700k as the frame. That release swapped in posts that already had old scores, so it isn't a clean picture of the whole population. If we sampled from it, we'd inherit whatever choices went into building it.
 
-| Period | 100k quota | 200k quota | Pilot (10% of month quotas) |
+---
+
+## How many posts from each period
+
+We group posts by **platform and publication month**. Inside each period, a month's quota is proportional to how many eligible posts that month has. Rounding uses the largest-remainder method, so the quotas add up exactly.
+
+Per platform (50k at the 100k budget):
+
+| Period | 100k quota | 200k quota | Pilot (10% of the quota) |
 | --- | ---: | ---: | ---: |
-| Pre-launch: Jan 2020 – Nov 29, 2022 | 10,000 | 20,000 | 1,000 |
-| Post: Nov 30, 2022 – Dec 2023 | 8,000 | 16,000 | 800 |
+| Pre-launch: Jan 2020 to Nov 29, 2022 | 10,000 | 20,000 | 1,000 |
+| Post-launch: Nov 30, 2022 to Dec 2023 | 8,000 | 16,000 | 800 |
 | 2024 | 8,000 | 16,000 | 800 |
 | 2025 | 12,000 | 24,000 | 1,200 |
-| Jan – Sep 17, 2026 | 12,000 | 24,000 | 1,200 |
+| Jan to Sep 17, 2026 | 12,000 | 24,000 | 1,200 |
 
-Why this split:
+Why we split it this way:
 
-- **Equal platforms** — each platform is analyzed on its own.
-- **20% pre-launch** — false-positive / human baseline (~285 posts per pre month at 100k).
-- **More weight in 2025–26** — that is when Claude text shows up in the old rates. The tilt is by **calendar period**, not by any post’s old family label.
-- November 2022 is split at **Nov 30** (post-launch starts there). September 2026 runs through the 17th.
+- **Equal platforms.** We analyze each platform on its own, so each gets the same budget. Substack is much bigger, but giving it more would not help the Medium analysis.
+- **About 20% pre-launch.** These are posts written before ChatGPT. They are our baseline for what "human" looks like, and our check on false positives. If the detector flags many of them as AI, we need to know early. At 100k that is about 285 posts per pre-launch month.
+- **More weight on 2025 and 2026.** That is when Claude text shows up in the old rates. The tilt is by **calendar period only**, not by any post's old family label.
+- **Launch date edge cases.** November 2022 is split at **Nov 30**, which is when post-launch starts. September 2026 runs through the 17th.
 
-Rough monthly size at 100k: ~285 pre, ~615 in late-2022–2023, ~670 in 2024, ~1,000 in 2025, ~1,400 in 2026.
+Rough monthly sample size at 100k: about 285 in pre-launch months, 615 from late 2022 through 2023, 670 in 2024, 1,000 in 2025 and 1,400 in 2026.
 
 ---
 
-## How the draw works (nested pilot → 100k → 200k)
+## How the draw actually works
 
-1. Count the frame → `frame_counts.csv` (platform, month, eligible N).
-2. Within each platform-month, rank posts by  
+The draw is **nested**. The pilot sits inside the 100k, and the 100k sits inside the 200k. That way we never throw away posts we've already paid to score.
+
+1. Count the frame and save it as `frame_counts.csv` (platform, month, number of eligible posts N).
+2. Inside each platform-month, rank every post by  
    `SHA256("capstone-analysis-annual-v1" + NUL + platform + NUL + post_id)`  
-   (ties by `post_id`). **Same salt as the October annual draw**, so most selected posts already have writing features.
-3. Take the lowest ranks up to the month quota.
-4. Waves nest:
-   - **Pilot** = first 10% of every month’s quota (10k total; counts toward 100k)
-   - **Main** = rest of the 100k quota
-   - **Expansion** = next quota’s worth (gets you to 200k)
-5. Save `selection.csv` with platform, post_id, month, rank, wave, N, n, inclusion probability, weight (= N/n).
+   with ties broken by `post_id`. This is the **same salt as the October annual draw**, so most of the selected posts will already have writing features computed.
+3. Take the lowest ranks, up to that month's quota.
+4. The waves nest like this:
+   - **Pilot:** the first 10% of every month's quota (10k posts in total, and they count toward the 100k).
+   - **Main:** the rest of the 100k quota.
+   - **Expansion:** the next quota's worth of posts, which takes us to 200k.
+5. Save `selection.csv` with platform, post_id, month, rank, wave, N, n, inclusion probability and weight (N divided by n).
 
-No creator×month cap in this design — it is a **one-stage post sample** with month weights. Feature models can still cluster SEs by creator.
+Because the rank comes from a hash, the draw is random in practice but fully reproducible. Anyone on the team can rerun it and get the same list.
+
+There is no cap per creator per month in this design. It is a **one-stage post sample** with month weights. We can still cluster standard errors by creator when we fit the feature models, which handles prolific authors.
 
 ---
 
 ## What 100k is expected to buy (planning only)
 
-These use **old-detector** Claude/GPT rates on this allocation. The pilot replaces them with new-detector rates.
+The numbers below use the **old-detector** Claude and GPT rates applied to this allocation. They are a planning guess. Once the pilot is scored, we replace them with new-detector rates.
 
 | Group (post-launch) | Pilot | 100k | 200k |
 | --- | ---: | ---: | ---: |
@@ -71,73 +80,75 @@ These use **old-detector** Claude/GPT rates on this allocation. The pilot replac
 | Substack Claude | ~115 | ~1,140 | ~2,280 |
 | Substack GPT | ~270 | ~2,670 | ~5,340 |
 
-**Substack Claude is the bottleneck.**
+**Substack Claude is the bottleneck.** It is the smallest group, and it is the one that most limits what we can say about Claude against GPT on that platform.
 
-Feature comparisons (planning): typical detectable Substack Claude–GPT difference ≈ **0.090 SD** at 100k and ≈ **0.065 SD** at 200k (80% power, after the usual controls story). Human vs AI gaps in the November analysis were much larger (~0.36–0.58 SD), so those stay easy. A true 0.05 SD Claude–GPT gap would still be hard at 100k.
+For feature comparisons, the typical difference we could detect between Substack Claude and GPT is about **0.090 SD** at 100k and about **0.065 SD** at 200k (80% power, using the usual controls). The Human vs AI gaps in the November analysis were much bigger, around 0.36 to 0.58 SD, so those stay easy to detect at either budget. A true gap of 0.05 SD between Claude and GPT would still be hard to see at 100k.
 
-Trend lines: prefer **quarters** for Claude share; single months are noisy (Substack 2026 Claude monthly SE ≈ ±0.64 pp at 100k under old-rate planning).
+For trend lines, we should use **quarters** for the Claude share. Single months are noisy. For example, Substack in 2026 has a monthly standard error of about ±0.64 percentage points at 100k under the old-rate planning.
 
-Topics: need ~50 posts of a family in a topic to describe it alone. At 100k, expect ~14 Medium topics and ~7 Substack topics to clear that for Claude; 200k helps but does not make early Substack Claude or Gemini a full family analysis.
+For topics, we need roughly 50 posts of a family inside a topic to describe it on its own. At 100k we expect about 14 Medium topics and about 7 Substack topics to clear that bar for Claude. 200k helps, but it doesn't turn early Substack Claude or Gemini into a full family analysis.
+
+**So how effective is 100k?** It is enough for the big stories: Human vs AI, Claude vs GPT on Medium, and platform-level trends. It is thinner for fine-grained Substack Claude questions. 200k improves precision there, but only by about a third in terms of detectable effect size, so it is worth paying for only if the pilot shows we need it.
 
 ---
 
-## Pilot (first 10k)
+## The pilot (first 10k)
 
-Use only for planning — not for primary hypothesis tests alone. Measure:
+The pilot is for planning. We shouldn't base a primary hypothesis test on it alone. Here is what we want to measure:
 
-- usable-score / abstention / unsupported / error rates (by length too)
-- cost per usable score
-- new-detector Human / Claude / GPT / Other rates
-- pre-launch false-positive baseline
-- old vs new agreement (descriptive only)
-- feature residual spread + posts-per-creator inside Claude/GPT (for clustering)
-- Substack engagement coverage on sampled IDs
+- How often the detector gives a usable score, abstains, hits an unsupported input or errors out, including by post length.
+- The real cost per usable score, which sets the true budget.
+- The new-detector Human, Claude, GPT and Other rates.
+- The false-positive baseline on pre-launch posts.
+- How the old and new detectors agree (descriptive only, since we are not treating the old one as truth).
+- How spread out the feature residuals are, and how many posts per creator sit inside Claude and GPT, which feeds the clustering.
+- Substack engagement coverage on the sampled IDs.
 
-Then rerun the power script with **new** rates before buying the rest.
+After that we rerun the power script with the **new** rates, before buying the rest.
 
-### Decision rule (fix before pilot scores)
+### The decision rule (fixed before the pilot is scored)
 
-Defaults from the sampling plan:
+We write this down now so we aren't tempted to move the goalposts once we see results. The defaults from the sampling plan are:
 
-- Detect **0.10 SD** at 80% power (with FDR across the feature set) for Human vs All AI and Claude vs GPT on each platform.
-- Quarterly Claude/GPT share SE within **±0.5 pp** for 2025–26.
-- ≥50 posts per family in topics we want to report separately.
+- Detect **0.10 SD** at 80% power (with FDR across the feature set) for Human vs All AI and for Claude vs GPT, on each platform.
+- Keep the quarterly Claude and GPT share standard error within **±0.5 pp** for 2025 to 2026.
+- Have at least 50 posts per family in any topic we want to report separately.
 
 Then:
 
-1. 100k meets all → buy remaining 90k, stop.  
-2. 100k misses, 200k meets → buy 200k (or only expand Substack 2025–26 months if that is the only hole).  
-3. 200k still misses → keep 100k and **narrow the claim** (e.g. Substack Claude only 2025–26, pool topics).  
-4. Stop and fix first if unsupported/abstentions >15% in a platform-period, abstention differs sharply by length/topic, or pre-launch AI flag rate ≳2%.
+1. If 100k meets all of these, we buy the remaining 90k and stop.
+2. If 100k misses but 200k meets them, we buy 200k. If Substack 2025 to 2026 is the only gap, we expand just those months.
+3. If even 200k misses, we stay at 100k and **narrow the claim**, for example Substack Claude only in 2025 to 2026, or pooling topics.
+4. We stop and fix things first if unsupported or abstained posts are above 15% in any platform-period, if abstention differs sharply by length or topic, or if the pre-launch AI flag rate is above roughly 2%.
 
 ---
 
-## Analysis reminders (once scored)
+## Reminders for the analysis (once scored)
 
-- Keep every selected row and its weight, even if unscored; “not scorable” is its own category.
-- Primary feature models: month FE, length, topics, creator-clustered errors, FDR within comparison; report top features by effect size (we want top ~50 story tables, not only top 15).
-- Weighted feature regs as robustness; month FE unweighted is fine within the plan’s logic.
-- Cross-platform Claude/GPT comparisons stay **secondary**.
+- Keep every selected row and its weight, even if it came back unscored. "Not scorable" is its own category, and dropping it could hide a bias.
+- The primary feature models use month fixed effects, length, topics, creator-clustered errors and FDR within each comparison. We report the top features by effect size. We want top-50 story tables, not only the top 15.
+- Weighted feature regressions are a robustness check. Month fixed effects without weights is fine within this design.
+- Cross-platform Claude and GPT comparisons stay **secondary**, since we analyze the platforms separately.
 
 ---
 
-## Short answer
+## Summary
 
-- Frame = full eligible scrape (~9.7M), not the 700k scored set.  
-- Strata = platform × month; **no** old AI labels.  
-- 20% pre + post-launch tilted to 2025–26.  
-- Hash-ranked nested pilot / 100k / 200k.  
-- **100k is the default**; 200k only if the pilot says so — mainly for Substack Claude precision.  
-- Final power is checked after the pilot with new-detector rates.
+- The frame is the full eligible scrape (about 9.7M posts), not the 700k scored set.
+- We stratify by platform and month, with **no** old AI labels.
+- About 20% goes to pre-launch, and the post-launch share is tilted toward 2025 and 2026.
+- The draw is hash-ranked and nested: pilot, then 100k, then 200k.
+- **100k is the default.** We go to 200k only if the pilot says so, mainly for Substack Claude precision.
+- We check final power after the pilot, using the new-detector rates.
 
 ---
 
 ## Next steps
 
-1. Compute exact `frame_counts.csv` from the inventory (platform × month).  
-2. Run the draw → `selection.csv` + manifest (hash salt, quotas, code hash).  
-3. See overlap with Nov 15 features and Substack engagement.  
-4. Prep features for pilot posts that lack them.  
-5. Score the 10k pilot → pilot report → update power → buy main / expansion under the rule above.
+1. Compute the exact `frame_counts.csv` from the inventory (platform by month).
+2. Run the draw and save `selection.csv` plus a manifest (hash salt, quotas, code hash).
+3. Check the overlap with the Nov 15 features and with Substack engagement.
+4. Prepare features for any pilot posts that don't have them yet.
+5. Score the 10k pilot, write the pilot report, update the power estimates, and then buy the main or expansion waves under the rule above.
 
-Script: `scripts/draw_detector_sample.py` (updated to match this allocation + hash ranking).
+The draw script is `scripts/draw_detector_sample.py`. It matches this allocation and the hash ranking.
