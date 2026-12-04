@@ -1,15 +1,16 @@
 metric,value
 feeds_attempted,35
-feeds_errors,5
-full_text_articles,92
-train,63
-val,11
-test,18
+feeds_errors,3
+full_text_articles,86
+train,59
+val,10
+test,17
 min_words,200
-median_words,1192
+median_words,1161
 label,human
-"topic::Arts, culture, media and design",11
+"topic::Arts, culture, media and design",5
 "topic::Business, finance and economics",19
 "topic::Health, family and personal life",20
-"topic::Society, history and ideas",10
+"topic::Lifestyle, food, travel, home and leisure",1
+"topic::Society, history and ideas",9
 "topic::Technology, science, education and environment",32

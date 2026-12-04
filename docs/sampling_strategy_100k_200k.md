@@ -97,7 +97,6 @@ Then rerun the power script with **new** rates before buying the rest.
 
 ### Decision rule (fix before pilot scores)
 
-Defaults from Zherui’s plan:
 
 - Detect **0.10 SD** at 80% power (with FDR across the feature set) for Human vs All AI and Claude vs GPT on each platform.
 - Quarterly Claude/GPT share SE within **±0.5 pp** for 2025–26.
@@ -141,3 +140,21 @@ Then:
 5. Score the 10k pilot → pilot report → update power → buy main / expansion under the rule above.
 
 Script: `scripts/draw_detector_sample.py` (updated to match this allocation + hash ranking).
+
+---
+
+## Things to confirm with Prof. Richard
+
+These come from the "Decisions for the team" list in Zherui's plan, plus a couple of points from our own discussion. They need an answer before scores are bought. The draw itself can be prepared now.
+
+1. **Frame.** Okay to draw from the full eligible scrape (~9.7M), not the old 700k scored release?
+2. **No old labels in the draw.** Confirm we never use old HUMAN / GPT / Claude labels to pick posts. They are for comparison only, after scoring.
+3. **The 2025–26 tilt.** Okay to put more of the budget in 2025–26, since that is when Claude shows up, as long as the tilt is by calendar period and not by any post's old label?
+4. **Primary comparisons and thresholds.** Do we agree on the primary comparisons, outcomes and smallest meaningful difference (default: 0.10 SD at 80% power after FDR, for Human vs All AI and Claude vs GPT on each platform)?
+5. **Cross-platform comparisons.** Confirm Medium vs Substack Claude and GPT stay secondary, since the platforms are analyzed separately.
+6. **New detector details.** Do we get family output or just an overall score? What are the input rules, token cap, price, and billing for retries and unsupported inputs?
+7. **Label rules.** What is the Human/AI threshold, how is family assigned, and how is "Other" handled? These should be set from the validation set, not tuned on the sample.
+8. **Budget.** Is 100k the default, with 200k only if the pilot says the targets are missed?
+9. **If Claude is thin.** If Substack Claude comes in well below plan, are we okay narrowing the claim (for example Substack Claude only in 2025–26, pooled topics) instead of chasing more posts?
+10. **Engagement.** Should the Substack restack run prioritize our sampled IDs, and do we pilot Medium claps?
+11. **Validation set.** Who builds the Claude/GPT generated texts, and which model versions do we include?
