@@ -1,131 +1,143 @@
-# How we should sample for the new detector
+# Sampling for the new detector (aligned with Zherui’s Dec 3 plan)
 
-We are **not** drawing from the old 700k scored sample. We are redrawing from the full scraped corpus, then running the new detector on that draw.
+We are **not** drawing from the old 700k scored release. We draw from the **full eligible scrape** (~9.68M posts: ~669k Medium, ~9.01M Substack), then buy new-detector scores on a nested sample.
 
-The new detector is too expensive for everything we scraped. We can probably afford **100k** posts. **200k** is the ceiling. This note is about how to pick the 100k/200k, and what power that is likely to give us for content analysis afterward.
+Default budget: **100k** (50k per platform). Expand to **200k** only if the pilot says the primary comparisons need it.
 
-Important constraint: **we do not know human / GPT / Claude labels until after scoring.** So we should **not** stratify on AI family. Any “oversample Claude” plan that uses the old detector labels is off the table.
+Old detector labels play **no** part in who gets selected.
 
----
-
-## What we can stratify on (known before scoring)
-
-Things we already have from scraping / metadata:
-
-- **platform** (Medium vs Substack)
-- **time** (year, or year-month; also pre vs post ChatGPT if we want)
-- **creator** (publication / user id)
-- **topic / tags** if the scrape stored them (or a cheap topic model on titles/tags — still not a detector label)
-- maybe **length** or language flags if already computed without the new detector
-
-Things we should **not** use to decide who enters the sample:
-
-- `P_AI`, family scores, HUMAN / GPT / Claude / Other labels from the old detector
-
-Those labels can still be used later for **comparison**, once the new scores exist. They just cannot drive the draw.
+This note follows Zherui’s *Sampling plan for new-detector scoring* (Dec 3, 2026), written in short form for the rest of the team.
 
 ---
 
-## Recommended design
+## Frame
 
-### Core idea
+Eligible = one row per `(platform, post_id)`, language `en`, nonempty saved text, published **Jan 1, 2020 – Sep 17, 2026**. Same eligibility idea as the October annual draw, applied **before** any detector.
 
-Treat this like a survey sample of posts from the scraped frame:
-
-1. **Balance platforms** (50/50 Medium–Substack), unless we deliberately overweight Medium because that is where AI writing has been denser historically. Overweighting a *platform* or *year* is okay. Overweighting “old-Claude posts” is not.
-2. **Spread across time** so we are not stuck in one year. Easy version: equal (or nearly equal) draws per platform × year in the analysis window.
-3. **Don’t let high-volume creators dominate**: at most one post per creator × month (or sample creators first, then posts).
-4. **Soft topic balance** if tags/topics exist: keep each platform × year from collapsing into one topic.
-
-### Concrete 100k proposal
-
-| Piece | Suggestion |
-| --- | --- |
-| Total | 100,000 posts |
-| Platforms | 50k Medium + 50k Substack |
-| Window | Main analysis on post-ChatGPT years, with a smaller pre-ChatGPT slice if we still want a before/after check (e.g. 10–20% pre) |
-| Within platform | Stratify by **year** (and topic if available); random within cell |
-| Creator rule | Prefer ≤1 post per creator × month |
-
-Exact cell sizes depend on how big the scraped frame is in each platform × year. The script should take the full scrape manifest and fill cells proportionally or with floors so thin years are not empty.
-
-### 200k version
-
-Same design, double the cell targets. Same strata. No label-based oversampling.
+We do **not** use the Nov 15 scored 700k as the frame (that release swapped in posts that already had old scores, so it is not a clean population draw).
 
 ---
 
-## Why this is different from “take all Claude”
+## Strata and quotas (100k)
 
-Under the old scores, Claude was rare (on the order of ~10k Medium / ~5k Substack in the post-ChatGPT scored window). If we could have stratified on labels, we could have forced those in.
+Stratum = **platform × publication month**. Within a period, each month’s quota is proportional to that month’s eligible count (largest-remainder rounding).
 
-We can’t. So Claude and GPT counts in the new sample are **random outcomes of the new detector**. Power for Claude vs GPT is not guaranteed up front.
+Per platform (50k):
 
-What we *can* do without cheating:
+| Period | 100k quota | 200k quota | Pilot (10% of month quotas) |
+| --- | ---: | ---: | ---: |
+| Pre-launch: Jan 2020 – Nov 29, 2022 | 10,000 | 20,000 | 1,000 |
+| Post: Nov 30, 2022 – Dec 2023 | 8,000 | 16,000 | 800 |
+| 2024 | 8,000 | 16,000 | 800 |
+| 2025 | 12,000 | 24,000 | 1,200 |
+| Jan – Sep 17, 2026 | 12,000 | 24,000 | 1,200 |
 
-- Put more of the budget in **later years** and/or **Medium**, if prior work suggests AI writing is denser there. That raises the chance of getting AI-labeled posts without using post-level family labels.
-- Keep creator capping so the AI posts we do get are not all from a handful of accounts.
+Why this split:
+
+- **Equal platforms** — each platform is analyzed on its own.
+- **20% pre-launch** — false-positive / human baseline (~285 posts per pre month at 100k).
+- **More weight in 2025–26** — that is when Claude text shows up in the old rates. The tilt is by **calendar period**, not by any post’s old family label.
+- November 2022 is split at **Nov 30** (post-launch starts there). September 2026 runs through the 17th.
+
+Rough monthly size at 100k: ~285 pre, ~615 in late-2022–2023, ~670 in 2024, ~1,000 in 2025, ~1,400 in 2026.
 
 ---
 
-## Power: what 100k / 200k can support
+## How the draw works (nested pilot → 100k → 200k)
 
-Power for “human vs AI” or “Claude vs GPT” depends on how many posts the **new** detector puts in each group. We won’t know that until scoring. So treat the numbers below as **scenarios**, using old post-ChatGPT rates only as a rough guess for planning — not as sampling targets.
+1. Count the frame → `frame_counts.csv` (platform, month, eligible N).
+2. Within each platform-month, rank posts by  
+   `SHA256("capstone-analysis-annual-v1" + NUL + platform + NUL + post_id)`  
+   (ties by `post_id`). **Same salt as the October annual draw**, so most selected posts already have writing features.
+3. Take the lowest ranks up to the month quota.
+4. Waves nest:
+   - **Pilot** = first 10% of every month’s quota (10k total; counts toward 100k)
+   - **Main** = rest of the 100k quota
+   - **Expansion** = next quota’s worth (gets you to 200k)
+5. Save `selection.csv` with platform, post_id, month, rank, wave, N, n, inclusion probability, weight (= N/n).
 
-### If rates look roughly like the old post-ChatGPT scored data
+No creator×month cap in this design — it is a **one-stage post sample** with month weights. Feature models can still cluster SEs by creator.
 
-Suppose a balanced 100k draw (50k per platform, mostly post-ChatGPT) ended up with AI family shares in the same ballpark as before. Then, order-of-magnitude, you might get something like:
+---
 
-- Medium: tens of thousands of AI posts, GPT much more common than Claude
-- Substack: fewer AI posts overall; Claude especially thin
+## What 100k is expected to buy (planning only)
 
-Under that kind of outcome, **human vs all AI / human vs GPT** on Medium is still in great shape at 100k (detectable effects well below 0.05 in a simple two-group sense). **Claude contrasts are the fragile ones**: if Claude only shows up a few thousand times, we are in “medium effects only” territory for Claude vs GPT or cross-platform Claude.
+These use **old-detector** Claude/GPT rates on this allocation. The pilot replaces them with new-detector rates.
 
-At **200k**, those same contrasts get better if AI rates stay similar — more human and GPT especially. Claude still only improves if the new detector actually finds more Claude in the larger draw (which a random/time-stratified sample should, in expectation, but slowly).
+| Group (post-launch) | Pilot | 100k | 200k |
+| --- | ---: | ---: | ---: |
+| Medium Claude | ~245 | ~2,440 | ~4,880 |
+| Medium GPT | ~1,350 | ~13,480 | ~26,970 |
+| Substack Claude | ~115 | ~1,140 | ~2,280 |
+| Substack GPT | ~270 | ~2,670 | ~5,340 |
 
-### Planning numbers (simple two-group, 80% power, before FDR/clustering)
+**Substack Claude is the bottleneck.**
 
-| If each side of a contrast has about… | Smallest effect you can reliably see (~) |
-| ---: | ---: |
-| 2,000 vs 2,000 | ~0.09 |
-| 5,000 vs 5,000 | ~0.06 |
-| 10,000 vs 10,000 | ~0.04 |
-| 20,000 vs 20,000 | ~0.03 |
+Feature comparisons (planning): typical detectable Substack Claude–GPT difference ≈ **0.090 SD** at 100k and ≈ **0.065 SD** at 200k (80% power, after the usual controls story). Human vs AI gaps in the November analysis were much larger (~0.36–0.58 SD), so those stay easy. A true 0.05 SD Claude–GPT gap would still be hard at 100k.
 
-So:
+Trend lines: prefer **quarters** for Claude share; single months are noisy (Substack 2026 Claude monthly SE ≈ ±0.64 pp at 100k under old-rate planning).
 
-- **100k is enough** for the main human vs AI / human vs GPT story **if** the new detector finds AI rates anywhere near what we saw before on Medium.
-- **Claude storytelling needs a reality check after scoring.** If Claude is scarce again, we report fewer Claude contrasts and lean on effect sizes + FDR, not a giant significant-feature dump.
-- **200k** is insurance: better for thin years, topics, and whatever rare families the new detector returns. It is not a substitute for knowing labels in advance.
+Topics: need ~50 posts of a family in a topic to describe it alone. At 100k, expect ~14 Medium topics and ~7 Substack topics to clear that for Claude; 200k helps but does not make early Substack Claude or Gemini a full family analysis.
 
-Also keep the usual guardrails: rank features by effect size, FDR across many features, creator-clustered uncertainty. With big N, tiny effects get “significant”; that does not make them the story. Aim for **top 50 by |effect| among FDR-significant features** once labels exist.
+---
+
+## Pilot (first 10k)
+
+Use only for planning — not for primary hypothesis tests alone. Measure:
+
+- usable-score / abstention / unsupported / error rates (by length too)
+- cost per usable score
+- new-detector Human / Claude / GPT / Other rates
+- pre-launch false-positive baseline
+- old vs new agreement (descriptive only)
+- feature residual spread + posts-per-creator inside Claude/GPT (for clustering)
+- Substack engagement coverage on sampled IDs
+
+Then rerun the power script with **new** rates before buying the rest.
+
+### Decision rule (fix before pilot scores)
+
+Defaults from Zherui’s plan:
+
+- Detect **0.10 SD** at 80% power (with FDR across the feature set) for Human vs All AI and Claude vs GPT on each platform.
+- Quarterly Claude/GPT share SE within **±0.5 pp** for 2025–26.
+- ≥50 posts per family in topics we want to report separately.
+
+Then:
+
+1. 100k meets all → buy remaining 90k, stop.  
+2. 100k misses, 200k meets → buy 200k (or only expand Substack 2025–26 months if that is the only hole).  
+3. 200k still misses → keep 100k and **narrow the claim** (e.g. Substack Claude only 2025–26, pool topics).  
+4. Stop and fix first if unsupported/abstentions >15% in a platform-period, abstention differs sharply by length/topic, or pre-launch AI flag rate ≳2%.
+
+---
+
+## Analysis reminders (once scored)
+
+- Keep every selected row and its weight, even if unscored; “not scorable” is its own category.
+- Primary feature models: month FE, length, topics, creator-clustered errors, FDR within comparison; report top features by effect size (we want top ~50 story tables, not only top 15).
+- Weighted feature regs as robustness; month FE unweighted is fine within the plan’s logic.
+- Cross-platform Claude/GPT comparisons stay **secondary**.
 
 ---
 
 ## Short answer
 
-- Redraw from the **full scrape**, not the old 700k scored set.
-- Stratify on **platform × time (× topic/creator rules)** only.
-- **Do not** stratify on human/GPT/Claude.
-- **100k is a solid default** for the broad content-analysis questions.
-- **200k** helps precision and rare cells in expectation, but cannot target Claude specifically without labels.
-- Final Claude/GPT power is an **empirical check after the new detector runs**.
+- Frame = full eligible scrape (~9.7M), not the 700k scored set.  
+- Strata = platform × month; **no** old AI labels.  
+- 20% pre + post-launch tilted to 2025–26.  
+- Hash-ranked nested pilot / 100k / 200k.  
+- **100k is the default**; 200k only if the pilot says so — mainly for Substack Claude precision.  
+- Final power is checked after the pilot with new-detector rates.
 
 ---
 
-## How to run it
+## Next steps
 
-1. Build a **frame file** from the scrape: one row per eligible post with platform, post id, creator id, date, and topic/tag if available.
-2. Run `scripts/draw_detector_sample.py` on that frame with `--budget 100000` (or 200000). It should **not** read AI family columns for sampling.
-3. Score only the drawn IDs with the new detector.
-4. Then do the human / GPT / Claude comparisons and export top-50 feature tables.
+1. Compute exact `frame_counts.csv` from the inventory (platform × month).  
+2. Run the draw → `selection.csv` + manifest (hash salt, quotas, code hash).  
+3. See overlap with Nov 15 features and Substack engagement.  
+4. Prep features for pilot posts that lack them.  
+5. Score the 10k pilot → pilot report → update power → buy main / expansion under the rule above.
 
----
-
-## Things to confirm with Astrid / Richard
-
-1. Confirm the sample frame is the **full scrape**, not a subsample of the old 700k.
-2. Confirm we will **not** use old AI family labels in the draw.
-3. Okay to overweight **later years** and/or **Medium** a bit based on historical AI density, without using post-level labels?
-4. 100k default vs push to 200k?
-5. After scoring, if Claude is very thin, are we okay narrowing the Claude part of the story rather than chasing more labeled posts?
+Script: `scripts/draw_detector_sample.py` (updated to match this allocation + hash ranking).
