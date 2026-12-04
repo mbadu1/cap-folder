@@ -8,5 +8,5 @@ Member-only stubs excluded. No paywall bypass.
 - `medium_articles_meta.csv` — same rows without body (for browsing)
 - `label` = `human` (for detector training as the human class)
 
-Generated: 2026-12-04T20:27:21.931466+00:00
+Generated: 2026-12-04T20:28:34.600693+00:00
 Articles: 86 | train=59 val=10 test=17
