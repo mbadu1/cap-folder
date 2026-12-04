@@ -1,0 +1,13 @@
+comparison,n_features_total,n_sig_q05,n_story,top_feature,top_magnitude,path
+Claude · Medium vs Substack,94,54,50,hom_emdashes_per_1000_words,0.2460460209851829,outputs/feature_comparisons/top50_from_full_rankings/claude_medium_vs_substack_top50.csv
+GPT · Medium vs Substack,94,66,50,ner_entity_entropy_bits,0.3077115641778032,outputs/feature_comparisons/top50_from_full_rankings/gpt_medium_vs_substack_top50.csv
+Medium · Claude vs GPT,94,60,50,hom_emdashes_per_1000_words,0.2167374900170059,outputs/feature_comparisons/top50_from_full_rankings/medium_claude_vs_gpt_top50.csv
+Medium · Human vs All AI,94,76,50,hom_dependency_distance,0.3596664418597526,outputs/feature_comparisons/top50_from_full_rankings/medium_human_vs_all_ai_top50.csv
+Medium · Human vs Claude,94,73,50,hom_mattr_50,0.5595165804900636,outputs/feature_comparisons/top50_from_full_rankings/medium_human_vs_claude_top50.csv
+Medium · Human vs Claude + GPT,94,78,50,emfd_loyalty_per_1000,0.3727413264995441,outputs/feature_comparisons/top50_from_full_rankings/medium_human_vs_claude_+_gpt_top50.csv
+Medium · Human vs GPT,94,81,50,hom_dependency_distance,0.3707254002885006,outputs/feature_comparisons/top50_from_full_rankings/medium_human_vs_gpt_top50.csv
+Substack · Claude vs GPT,94,45,45,hom_semicolons_per_1000_words,0.2094363794973465,outputs/feature_comparisons/top50_from_full_rankings/substack_claude_vs_gpt_top50.csv
+Substack · Human vs All AI,94,79,50,hom_mattr_50,0.4482340207454484,outputs/feature_comparisons/top50_from_full_rankings/substack_human_vs_all_ai_top50.csv
+Substack · Human vs Claude,94,67,50,hom_mattr_50,0.5760791996364873,outputs/feature_comparisons/top50_from_full_rankings/substack_human_vs_claude_top50.csv
+Substack · Human vs Claude + GPT,94,78,50,hom_mattr_50,0.4495274577987075,outputs/feature_comparisons/top50_from_full_rankings/substack_human_vs_claude_+_gpt_top50.csv
+Substack · Human vs GPT,94,68,50,hom_dependency_distance,0.4469089400064163,outputs/feature_comparisons/top50_from_full_rankings/substack_human_vs_gpt_top50.csv
