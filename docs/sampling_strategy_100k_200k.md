@@ -1,153 +1,131 @@
-# Sampling strategy for a new (expensive) detector run
+# How we should sample for the new detector
 
-**Context.** The 2026-11-15 release has **700,000** scored posts (350k Medium + 350k Substack, 145 columns; see `DATASET_FEATURES_2026-11-15.md`). Downstream writing-feature work so far used the **post-launch** window (2022-11-30 → 2026-09-17), about **410k** posts, with 12 HUMAN / Claude / GPT comparisons on ~94 features (`writing_feature_analysis_reproduction` rankings).
+We are **not** drawing from the old 700k scored sample. We are redrawing from the full scraped corpus, then running the new detector on that draw.
 
-A new detector is too costly to run on all 700k. We can likely afford **100k** scored posts; **200k** is the ceiling. This note proposes how to sample, and what power that buys for content / feature contrasts.
+The new detector is too expensive for everything we scraped. We can probably afford **100k** posts. **200k** is the ceiling. This note is about how to pick the 100k/200k, and what power that is likely to give us for content analysis afterward.
 
-> Note: the reproduction ZIP on disk was truncated before the large Parquets; stratum counts below use the same annual 50k scored CSVs already in-repo (same design) plus the saved OLS rankings for effect-size calibration.
-
----
-
-## 1. What we are optimizing for
-
-Downstream analyses need enough posts to:
-
-1. **HUMAN vs ALL AI** (and HUMAN vs GPT / Claude) on each platform  
-2. **Claude vs GPT** within platform  
-3. **Cross-platform** Claude–Claude and GPT–GPT  
-4. Optionally keep some **pre-ChatGPT** posts if we still want a timeline check with the new scores  
-
-Hard constraint from the current labels: **Claude is rare**.
-
-| Stratum (post-launch, old detector) | Medium | Substack |
-| --- | ---: | ---: |
-| HUMAN | ~75,000 | ~168,000 |
-| AI-GPT | ~70,600 | ~13,100 |
-| AI-CLAUDE | ~10,400 | ~4,900 |
-| AI-OTHER / GEMINI | ~45,000 | ~18,800 |
-
-Once we take **all** Claude posts, extra budget cannot create more Claude signal. That is the main reason 200k helps less than it sounds for Claude contrasts.
-
-Old detector labels are only a **stratification proxy**. The new detector will relabel some posts; oversampling Claude/GPT under the old labels still enriches the sample for the comparisons we care about.
+Important constraint: **we do not know human / GPT / Claude labels until after scoring.** So we should **not** stratify on AI family. Any “oversample Claude” plan that uses the old detector labels is off the table.
 
 ---
 
-## 2. Recommended design (primary: 100k)
+## What we can stratify on (known before scoring)
 
-### Target mix
+Things we already have from scraping / metadata:
 
-| Piece | Allocation | Why |
-| --- | --- | --- |
-| Platforms | **50k Medium + 50k Substack** | Keep platform contrasts balanced |
-| Window | **~90k post-launch + ~10k pre-launch** | Power where AI exists; small pre block for calibration / leakage checks |
-| Within each platform’s post-launch share | Take **all Claude**; then fill GPT / HUMAN / other AI | Claude is the scarce class |
+- **platform** (Medium vs Substack)
+- **time** (year, or year-month; also pre vs post ChatGPT if we want)
+- **creator** (publication / user id)
+- **topic / tags** if the scrape stored them (or a cheap topic model on titles/tags — still not a detector label)
+- maybe **length** or language flags if already computed without the new detector
 
-### Concrete post-launch targets (inside the ~90k)
+Things we should **not** use to decide who enters the sample:
 
-Per platform (~45k post-launch each), aim for something like:
+- `P_AI`, family scores, HUMAN / GPT / Claude / Other labels from the old detector
 
-| Group | Medium target | Substack target | Note |
-| --- | ---: | ---: | --- |
-| AI-CLAUDE | **all ~10.4k** | **all ~4.9k** | Exhaust the stratum |
-| AI-GPT | ~12–14k | **all ~13.1k** | Substack GPT also scarce |
-| HUMAN | ~16–20k | ~22–27k | Majority class; don’t need all |
-| OTHER + GEMINI | ~4–5k | ~4–5k | Keep “All AI” representative |
-
-Exact integers can be produced by `scripts/draw_detector_sample.py`.
-
-### Stratification keys (nested)
-
-1. `platform`  
-2. `period` ∈ {pre-launch, post-launch}  
-3. `group` ∈ {HUMAN, AI-GPT, AI-CLAUDE, AI-OTHER, AI-GEMINI} using **current** `P_AI` / `*_GIVEN_AI`  
-4. Soft balance on **year** and **topic_code** (or top NMF topic) inside large cells via proportional or capped sampling  
-
-### Sampling unit
-
-- Draw **posts**, but prefer **at most one post per creator × month** when a cell is overfull (matches the project’s creator×month analysis unit and reduces clustering).  
-- Keep a creator ID map so SEs can stay creator-clustered like the OLS notebook.
-
-### 200k ceiling variant
-
-Same rules, but:
-
-- Still take **all Claude** (unchanged — already exhausted at 100k)  
-- Roughly **double HUMAN + GPT + OTHER** on Medium  
-- On Substack, GPT/Claude stay capped by availability; extra mass goes to HUMAN / OTHER  
-- Increase pre-launch block to ~20k if timeline work matters  
-
-**Bottom line:** 200k buys cleaner HUMAN vs GPT / All-AI estimates and finer year–topic slices. It does **not** materially improve Claude-limited contrasts.
+Those labels can still be used later for **comparison**, once the new scores exist. They just cannot drive the draw.
 
 ---
 
-## 3. Power for downstream content analysis
+## Recommended design
 
-Calibration: in the full post-launch OLS rankings, typical **|effect_sd|** (adjusted standardized difference) has median ~0.05, p75 ~0.10, with story features often in the **0.15–0.35** range (top Medium HUMAN vs Claude features go to ~0.56).
+### Core idea
 
-### Two-group detectable effect (power 0.8, α=0.05, ignoring clustering)
+Treat this like a survey sample of posts from the scraped frame:
 
-Under the **100k Claude-oversample** plan (approx):
+1. **Balance platforms** (50/50 Medium–Substack), unless we deliberately overweight Medium because that is where AI writing has been denser historically. Overweighting a *platform* or *year* is okay. Overweighting “old-Claude posts” is not.
+2. **Spread across time** so we are not stuck in one year. Easy version: equal (or nearly equal) draws per platform × year in the analysis window.
+3. **Don’t let high-volume creators dominate**: at most one post per creator × month (or sample creators first, then posts).
+4. **Soft topic balance** if tags/topics exist: keep each platform × year from collapsing into one topic.
 
-| Contrast | n₁ | n₂ | Min \|d\| at 80% power |
-| --- | ---: | ---: | ---: |
-| Medium HUMAN vs All AI | ~21k | ~29k | ~0.025 |
-| Medium HUMAN vs GPT | ~21k | ~14k | ~0.031 |
-| Medium HUMAN vs Claude | ~21k | ~10k | ~0.034 |
-| Medium Claude vs GPT | ~10k | ~14k | ~0.036 |
-| Substack HUMAN vs Claude | ~27k | ~4.9k | ~0.044 |
-| Substack Claude vs GPT | ~4.9k | ~13k | ~0.047 |
-| Cross Claude (M vs S) | ~10k | ~4.9k | ~0.049 |
+### Concrete 100k proposal
 
-At **200k**, HUMAN vs All AI / GPT floors drop toward ~0.02; **Claude rows barely move**.
+| Piece | Suggestion |
+| --- | --- |
+| Total | 100,000 posts |
+| Platforms | 50k Medium + 50k Substack |
+| Window | Main analysis on post-ChatGPT years, with a smaller pre-ChatGPT slice if we still want a before/after check (e.g. 10–20% pre) |
+| Within platform | Stratify by **year** (and topic if available); random within cell |
+| Creator rule | Prefer ≤1 post per creator × month |
 
-### How to read this for “top 50 features”
+Exact cell sizes depend on how big the scraped frame is in each platform × year. The script should take the full scrape manifest and fill cells proportionally or with floors so thin years are not empty.
 
-- For **large contrasts** (HUMAN vs All AI / GPT), 100k is already enough to detect small effects (d≈0.05) in a single test, and to rank a **top-50** list of distinctive features with stable ordering for the bigger effects (d≳0.10).  
-- After **FDR across ~94–120 features** and **creator clustering** (posts are not independent; full-data analyses used ~45k–90k clusters), treat **|d| ≳ 0.08–0.10** as the practical “story” band. That still covers a large share of the features that were significant in the full 410k rankings (full data: ~25% of feature–comparison cells have \|d\|≥0.10; ~50% have \|d\|≥0.05).  
-- For **Claude vs GPT** and **cross-platform Claude**, 100k (with all Claude kept) is **adequate for medium effects (d≳0.10–0.15)** and for a top-15/top-25 story, but the long tail of tiny effects will look noisier than in the 410k run. 200k does not fix that.
+### 200k version
 
-### FDR / multiple testing (plain language)
-
-With ~100 features × several comparisons, almost everything can look “p&lt;0.05” at these N. Continue to:
-
-1. Rank by **effect size** (adjusted difference / Cohen-style d), not p  
-2. Report **FDR q-values**  
-3. Tell the story from **top 50 by \|d\| with q&lt;0.05**, not from every significant cell  
-
-### Clustering discount (rule of thumb)
-
-Full-data Medium HUMAN vs All AI used ~205k posts but only ~90k creator clusters (~2.3 posts/cluster). If we keep one post per creator×month, effective N is closer to the cluster count. Prefer that draw rule so power calculations above stay closer to honest.
+Same design, double the cell targets. Same strata. No label-based oversampling.
 
 ---
 
-## 4. Is 100k enough? What does 200k add?
+## Why this is different from “take all Claude”
 
-| Goal | 100k (recommended) | 200k (ceiling) |
-| --- | --- | --- |
-| HUMAN vs All AI / GPT feature stories | **Strong** | Slightly tighter CIs, more year/topic slices |
-| HUMAN vs Claude | **Strong** if all Claude kept | Little Claude gain |
-| Claude vs GPT | **OK for medium+ effects** | Same Claude bottleneck |
-| Cross-platform Claude | **OK for d≳0.10** | Same |
-| Pre/post with new detector | Possible with ~10k pre | More comfortable (~20k pre) |
-| Cost | Likely affordable | 2× detector spend |
+Under the old scores, Claude was rare (on the order of ~10k Medium / ~5k Substack in the post-ChatGPT scored window). If we could have stratified on labels, we could have forced those in.
 
-**Verdict:** **100k is effective** for the main content-analysis story if we **oversample Claude/GPT and exhaust Claude**. **200k is a precision upgrade**, not a new Claude regime. Going back toward 410k/700k is mostly wasteful under the new detector cost unless we need rare subclasses beyond Claude or dense monthly panels.
+We can’t. So Claude and GPT counts in the new sample are **random outcomes of the new detector**. Power for Claude vs GPT is not guaranteed up front.
+
+What we *can* do without cheating:
+
+- Put more of the budget in **later years** and/or **Medium**, if prior work suggests AI writing is denser there. That raises the chance of getting AI-labeled posts without using post-level family labels.
+- Keep creator capping so the AI posts we do get are not all from a handful of accounts.
 
 ---
 
-## 5. Implementation checklist
+## Power: what 100k / 200k can support
 
-1. Freeze stratification labels from the current scored tables (`platform`, date, `P_AI`, family, topic, creator).  
-2. Run `scripts/draw_detector_sample.py --budget 100000` → post ID list + stratum report.  
-3. Hand that ID list to the new detector pipeline.  
-4. Recompute writing features on the returned scores; export **top 50** features per comparison (effect size + FDR), not just top 10–15.  
-5. If budget frees up, expand toward 200k by deepening HUMAN/GPT/OTHER cells only.
+Power for “human vs AI” or “Claude vs GPT” depends on how many posts the **new** detector puts in each group. We won’t know that until scoring. So treat the numbers below as **scenarios**, using old post-ChatGPT rates only as a rough guess for planning — not as sampling targets.
+
+### If rates look roughly like the old post-ChatGPT scored data
+
+Suppose a balanced 100k draw (50k per platform, mostly post-ChatGPT) ended up with AI family shares in the same ballpark as before. Then, order-of-magnitude, you might get something like:
+
+- Medium: tens of thousands of AI posts, GPT much more common than Claude
+- Substack: fewer AI posts overall; Claude especially thin
+
+Under that kind of outcome, **human vs all AI / human vs GPT** on Medium is still in great shape at 100k (detectable effects well below 0.05 in a simple two-group sense). **Claude contrasts are the fragile ones**: if Claude only shows up a few thousand times, we are in “medium effects only” territory for Claude vs GPT or cross-platform Claude.
+
+At **200k**, those same contrasts get better if AI rates stay similar — more human and GPT especially. Claude still only improves if the new detector actually finds more Claude in the larger draw (which a random/time-stratified sample should, in expectation, but slowly).
+
+### Planning numbers (simple two-group, 80% power, before FDR/clustering)
+
+| If each side of a contrast has about… | Smallest effect you can reliably see (~) |
+| ---: | ---: |
+| 2,000 vs 2,000 | ~0.09 |
+| 5,000 vs 5,000 | ~0.06 |
+| 10,000 vs 10,000 | ~0.04 |
+| 20,000 vs 20,000 | ~0.03 |
+
+So:
+
+- **100k is enough** for the main human vs AI / human vs GPT story **if** the new detector finds AI rates anywhere near what we saw before on Medium.
+- **Claude storytelling needs a reality check after scoring.** If Claude is scarce again, we report fewer Claude contrasts and lean on effect sizes + FDR, not a giant significant-feature dump.
+- **200k** is insurance: better for thin years, topics, and whatever rare families the new detector returns. It is not a substitute for knowing labels in advance.
+
+Also keep the usual guardrails: rank features by effect size, FDR across many features, creator-clustered uncertainty. With big N, tiny effects get “significant”; that does not make them the story. Aim for **top 50 by |effect| among FDR-significant features** once labels exist.
 
 ---
 
-## 6. Open calls for the supervisor
+## Short answer
 
-1. Confirm **post-launch-first** sample vs forcing a large pre-launch block.  
-2. Confirm we may stratify on **old** detector families to enrich Claude/GPT.  
-3. Confirm **100k default**, with 200k only if detector cost allows.  
-4. Confirm primary reporting = **top 50 by \|d\| among FDR-significant features**, creator-clustered SEs.
+- Redraw from the **full scrape**, not the old 700k scored set.
+- Stratify on **platform × time (× topic/creator rules)** only.
+- **Do not** stratify on human/GPT/Claude.
+- **100k is a solid default** for the broad content-analysis questions.
+- **200k** helps precision and rare cells in expectation, but cannot target Claude specifically without labels.
+- Final Claude/GPT power is an **empirical check after the new detector runs**.
+
+---
+
+## How to run it
+
+1. Build a **frame file** from the scrape: one row per eligible post with platform, post id, creator id, date, and topic/tag if available.
+2. Run `scripts/draw_detector_sample.py` on that frame with `--budget 100000` (or 200000). It should **not** read AI family columns for sampling.
+3. Score only the drawn IDs with the new detector.
+4. Then do the human / GPT / Claude comparisons and export top-50 feature tables.
+
+---
+
+## Things to confirm with Astrid / Richard
+
+1. Confirm the sample frame is the **full scrape**, not a subsample of the old 700k.
+2. Confirm we will **not** use old AI family labels in the draw.
+3. Okay to overweight **later years** and/or **Medium** a bit based on historical AI density, without using post-level labels?
+4. 100k default vs push to 200k?
+5. After scoring, if Claude is very thin, are we okay narrowing the Claude part of the story rather than chasing more labeled posts?
