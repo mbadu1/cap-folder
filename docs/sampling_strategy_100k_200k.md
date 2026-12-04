@@ -1,4 +1,4 @@
-# Sampling for the new detector (aligned with Zherui’s Dec 3 plan)
+# Sampling for the new detector
 
 We are **not** drawing from the old 700k scored release. We draw from the **full eligible scrape** (~9.68M posts: ~669k Medium, ~9.01M Substack), then buy new-detector scores on a nested sample.
 
@@ -6,7 +6,7 @@ Default budget: **100k** (50k per platform). Expand to **200k** only if the pilo
 
 Old detector labels play **no** part in who gets selected.
 
-This note follows Zherui’s *Sampling plan for new-detector scoring* (Dec 3, 2026), written in short form for the rest of the team.
+This note follows the *Sampling plan for new-detector scoring* (Dec 3, 2026), written in short form for the rest of the team.
 
 ---
 
@@ -97,7 +97,7 @@ Then rerun the power script with **new** rates before buying the rest.
 
 ### Decision rule (fix before pilot scores)
 
-Defaults from Zherui’s plan:
+Defaults from the sampling plan:
 
 - Detect **0.10 SD** at 80% power (with FDR across the feature set) for Human vs All AI and Claude vs GPT on each platform.
 - Quarterly Claude/GPT share SE within **±0.5 pp** for 2025–26.
