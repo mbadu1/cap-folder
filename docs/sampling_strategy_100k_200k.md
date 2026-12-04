@@ -2,8 +2,6 @@
 
 ## The short version
 
-The new detector is expensive, so we can't run it on everything we scraped. We can probably afford about **100k posts**, and **200k** is the most we'd ever spend. This note explains how we pick those posts and what we can expect to learn from them.
-
 Two ground rules:
 
 - We are **not** drawing from the old 700k scored release. We redraw from the **full eligible scrape** (about 9.68M posts: roughly 669k Medium and 9.01M Substack).
